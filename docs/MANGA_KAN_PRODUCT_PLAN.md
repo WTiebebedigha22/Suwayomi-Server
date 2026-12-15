@@ -2,7 +2,7 @@
 
 **A home for every story.**
 
-Manga_kan is an independent manga-reading product being developed from this repository's Suwayomi-Server codebase. The product name and visual identity are ours; this repository remains an upstream-derived server component until the product architecture is split into clearly maintained components.
+Manga_kan is an independent manga-reading product being developed from this repository's Suwayomi-Server codebase. The product name and visual identity are ours. The Flutter client currently lives in `client/flutter` alongside the upstream-derived server, with a documented boundary between the two.
 
 ## Product direction
 
@@ -19,7 +19,7 @@ Build a polished, dependable reading experience for manga, manhwa, manhua, and w
 
 ## Architecture
 
-This repository is the **server foundation**, not by itself the complete Tachiyomi-style Android client. Keep the server's existing APIs, extension compatibility, download pipeline, and storage behaviour stable while the independent Manga_kan client is designed and implemented as a separate application component.
+The existing server is the backend foundation, not the reader application. The first-party Manga_kan client is being built in Flutter at `client/flutter`, targeting Android, iOS, Windows, macOS and Linux from one codebase. Keep the server's existing APIs, extension compatibility, download pipeline, and storage behaviour stable.
 
 Planned product layers:
 
@@ -55,7 +55,7 @@ Do not imply that a feature is implemented merely because it appears in this roa
 - Define the client/server boundary and baseline test/build commands.
 
 ### Phase 2 — Product shell
-- Implement the Manga_kan client shell: navigation, onboarding, connection setup, library, and settings.
+- Expand the Flutter client shell: navigation, onboarding, connection setup, library, and settings across Android, iOS and desktop.
 - Establish design tokens and replace temporary branding when the final logo is supplied.
 
 ### Phase 3 — Reading and discovery
@@ -64,7 +64,7 @@ Do not imply that a feature is implemented merely because it appears in this roa
 
 ### Phase 4 — Quality and release
 - Add backup/restore, accessibility, performance work, regression tests, and release automation.
-- Produce signed/testable builds only after CI and platform requirements are satisfied.
+- Produce testable Android, iOS and desktop builds; add signing and store packaging only after CI and platform requirements are satisfied.
 
 ## Current status
 
