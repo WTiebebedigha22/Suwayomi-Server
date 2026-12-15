@@ -44,7 +44,7 @@ class MangaKanApp extends StatelessWidget {
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(color: Colors.white.withValues(alpha: .06)),
+            borderSide: BorderSide(color: Colors.white.withOpacity(.06)),
           ),
         ),
       ),
@@ -172,8 +172,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
       width: 248,
       padding: const EdgeInsets.fromLTRB(18, 24, 12, 18),
       decoration: BoxDecoration(
-        color: _surface.withValues(alpha: .72),
-        border: Border(right: BorderSide(color: Colors.white.withValues(alpha: .06))),
+        color: _surface.withOpacity(.72),
+        border: Border(right: BorderSide(color: Colors.white.withOpacity(.06))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -231,7 +231,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 12, vertical: 12),
             decoration: BoxDecoration(
-              color: selected ? _violet.withValues(alpha: .16) : Colors.transparent,
+              color: selected ? _violet.withOpacity(.16) : Colors.transparent,
               borderRadius: BorderRadius.circular(13),
             ),
             child: Row(
@@ -316,11 +316,11 @@ class _MangaKanShellState extends State<MangaKanShell> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(24),
                   gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF302047), Color(0xFF1B1727), Color(0xFF171321)]),
-                  border: Border.all(color: _lavender.withValues(alpha: .12)),
+                  border: Border.all(color: _lavender.withOpacity(.12)),
                 ),
                 child: Stack(
                   children: [
-                    Positioned(right: 8, top: 0, child: Icon(Icons.auto_stories_rounded, size: 115, color: _lavender.withValues(alpha: .08))),
+                    Positioned(right: 8, top: 0, child: Icon(Icons.auto_stories_rounded, size: 115, color: _lavender.withOpacity(.08))),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -459,7 +459,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 380),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(width: 76, height: 76, decoration: BoxDecoration(color: _violet.withValues(alpha: .13), borderRadius: BorderRadius.circular(23)), child: Icon(icon, color: _lavender, size: 34)),
+          Container(width: 76, height: 76, decoration: BoxDecoration(color: _violet.withOpacity(.13), borderRadius: BorderRadius.circular(23)), child: Icon(icon, color: _lavender, size: 34)),
           const SizedBox(height: 20),
           Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
