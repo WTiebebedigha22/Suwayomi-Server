@@ -547,6 +547,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
                   border: Border.all(color: Colors.white.withValues(alpha: .05)),
                 ),
                 child: ListTile(
+                  onTap: () => _openManga(item),
                   leading: const Icon(Icons.auto_stories_rounded, color: _lavender),
                   title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(
@@ -581,6 +582,16 @@ class _MangaKanShellState extends State<MangaKanShell> {
           ),
         ),
       );
+
+  Future<void> _openManga(SuwayomiManga manga) async {
+    final api = _api;
+    if (api == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MangaDetailsPage(api: api, manga: manga),
+      ),
+    );
+  }
 
   Future<void> _openSourceSearch(SuwayomiSource source) async {
     final api = _api;
@@ -771,9 +782,10 @@ class _SourceSearchPageState extends State<SourceSearchPage> {
                                   [manga.author, manga.artist].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
                                   style: const TextStyle(color: _muted, fontSize: 11),
                                 ),
+                                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MangaDetailsPage(api: widget.api, manga: manga))),
                                 trailing: manga.inLibrary
                                     ? const Icon(Icons.bookmark_added_rounded, color: _lavender)
-                                    : null,
+                                    : const Icon(Icons.chevron_right_rounded, color: _muted),
                               ),
                             );
                           },
@@ -782,6 +794,340 @@ class _SourceSearchPageState extends State<SourceSearchPage> {
                     ),
             ),
           ],
+        ),
+      );
+}
+
+class MangaDetailsPage extends StatefulWidget {
+  const MangaDetailsPage({super.key, required this.api, required this.manga});
+
+  final SuwayomiApi api;
+  final SuwayomiManga manga;
+
+  @override
+  State<MangaDetailsPage> createState() => _MangaDetailsPageState();
+}
+
+class _MangaDetailsPageState extends State<MangaDetailsPage> {
+  late Future<SuwayomiManga> _details;
+
+  @override
+  void initState() {
+    super.initState();
+    _details = widget.api.getManga(widget.manga.id);
+  }
+
+  void _retry() => setState(() => _details = widget.api.getManga(widget.manga.id));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Manga details')),
+        body: FutureBuilder<SuwayomiManga>(
+          future: _details,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.cloud_off_rounded, color: _lavender, size: 34),
+                      const SizedBox(height: 12),
+                      Text(snapshot.error.toString(), textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh), label: const Text('Retry')),
+                    ],
+                  ),
+                ),
+              );
+            }
+            final manga = snapshot.data!;
+            final chapters = manga.chapters;
+            return CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 112,
+                          height: 158,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(color: _surfaceAlt, borderRadius: BorderRadius.circular(14)),
+                          child: manga.thumbnailUrl == null
+                              ? const Icon(Icons.auto_stories_rounded, color: _lavender, size: 38)
+                              : Image.network(
+                                  manga.thumbnailUrl!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const Icon(Icons.auto_stories_rounded, color: _lavender, size: 38),
+                                ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(manga.title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, height: 1.15)),
+                              const SizedBox(height: 9),
+                              if (manga.author?.isNotEmpty == true)
+                                Text('Author: ${manga.author}', style: const TextStyle(color: _muted, fontSize: 12)),
+                              if (manga.artist?.isNotEmpty == true)
+                                Text('Artist: ${manga.artist}', style: const TextStyle(color: _muted, fontSize: 12)),
+                              const SizedBox(height: 10),
+                              Text('${chapters.length} chapters', style: const TextStyle(color: _lavender, fontSize: 12, fontWeight: FontWeight.w700)),
+                              if (manga.genres.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Wrap(spacing: 5, runSpacing: 5, children: manga.genres.take(6).map((g) => Chip(label: Text(g, style: const TextStyle(fontSize: 10)), visualDensity: VisualDensity.compact, padding: EdgeInsets.zero)).toList()),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (manga.description?.isNotEmpty == true)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                      child: Text(manga.description!, style: const TextStyle(color: _muted, fontSize: 13, height: 1.5)),
+                    ),
+                  ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                    child: Row(
+                      children: [
+                        const Expanded(child: Text('Chapters', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
+                        Text('${chapters.length} available', style: const TextStyle(color: _muted, fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                ),
+                if (chapters.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(28),
+                      child: Center(child: Text('No chapters are available from this source.', style: TextStyle(color: _muted))),
+                    ),
+                  )
+                else
+                  SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final chapter = chapters[index];
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+                          child: Container(
+                            decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(12)),
+                            child: ListTile(
+                              leading: const Icon(Icons.menu_book_rounded, color: _lavender),
+                              title: Text(chapter.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                              subtitle: Text(chapter.pageCount > 0 ? '${chapter.pageCount} pages' : 'Tap to read', style: const TextStyle(color: _muted, fontSize: 11)),
+                              trailing: chapter.isDownloaded
+                                  ? const Icon(Icons.download_done_rounded, color: Color(0xFF63D6A1))
+                                  : const Icon(Icons.chevron_right_rounded, color: _muted),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => ChapterReaderPage(api: widget.api, mangaTitle: manga.title, chapter: chapter),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                      childCount: chapters.length,
+                    ),
+                  ),
+                const SliverToBoxAdapter(child: SizedBox(height: 28)),
+              ],
+            );
+          },
+        ),
+      );
+}
+
+class ChapterReaderPage extends StatefulWidget {
+  const ChapterReaderPage({
+    super.key,
+    required this.api,
+    required this.mangaTitle,
+    required this.chapter,
+  });
+
+  final SuwayomiApi api;
+  final String mangaTitle;
+  final SuwayomiChapter chapter;
+
+  @override
+  State<ChapterReaderPage> createState() => _ChapterReaderPageState();
+}
+
+class _ChapterReaderPageState extends State<ChapterReaderPage> {
+  late Future<List<String>> _pages;
+  final PageController _pageController = PageController();
+  bool _showControls = true;
+  bool _horizontal = false;
+  int _currentPage = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _pages = widget.api.getChapterPages(widget.chapter.id);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _retry() => setState(() => _pages = widget.api.getChapterPages(widget.chapter.id));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Colors.black,
+        body: FutureBuilder<List<String>>(
+          future: _pages,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator(color: _lavender));
+            }
+            if (snapshot.hasError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.broken_image_outlined, color: _lavender, size: 42),
+                      const SizedBox(height: 14),
+                      const Text('Pages could not be loaded', style: TextStyle(fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      Text(snapshot.error.toString(), textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 12)),
+                      const SizedBox(height: 14),
+                      OutlinedButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh), label: const Text('Try again')),
+                    ],
+                  ),
+                ),
+              );
+            }
+            final pages = snapshot.data ?? const <String>[];
+            if (pages.isEmpty) {
+              return const Center(child: Text('This chapter has no readable pages.', style: TextStyle(color: _muted)));
+            }
+            return Stack(
+              children: [
+                GestureDetector(
+                  onTap: () => setState(() => _showControls = !_showControls),
+                  child: PageView.builder(
+                    controller: _pageController,
+                    scrollDirection: _horizontal ? Axis.horizontal : Axis.vertical,
+                    itemCount: pages.length,
+                    onPageChanged: (index) => setState(() => _currentPage = index),
+                    itemBuilder: (context, index) => InteractiveViewer(
+                      minScale: 1,
+                      maxScale: 4,
+                      child: Center(
+                        child: Image.network(
+                          pages[index],
+                          fit: BoxFit.contain,
+                          width: double.infinity,
+                          height: double.infinity,
+                          loadingBuilder: (context, child, progress) => progress == null
+                              ? child
+                              : Center(
+                                  child: CircularProgressIndicator(
+                                    color: _lavender,
+                                    value: progress.expectedTotalBytes == null
+                                        ? null
+                                        : progress.cumulativeBytesLoaded / progress.expectedTotalBytes!,
+                                  ),
+                                ),
+                          errorBuilder: (_, __, ___) => const Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.image_not_supported_outlined, color: _muted, size: 36),
+                                SizedBox(height: 8),
+                                Text('Page image unavailable', style: TextStyle(color: _muted)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (_showControls)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: SafeArea(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                        color: Colors.black.withOpacity(.72),
+                        child: Row(
+                          children: [
+                            IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white)),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(widget.mangaTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                  Text(widget.chapter.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _muted, fontSize: 10)),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: _horizontal ? 'Vertical reading' : 'Horizontal reading',
+                              onPressed: () => setState(() {
+                                _horizontal = !_horizontal;
+                                _pageController.jumpToPage(_currentPage);
+                              }),
+                              icon: Icon(_horizontal ? Icons.swap_vert_rounded : Icons.swap_horiz_rounded, color: Colors.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_showControls)
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    child: SafeArea(
+                      child: Container(
+                        color: Colors.black.withOpacity(.72),
+                        padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
+                        child: Row(
+                          children: [
+                            Text('${_currentPage + 1} / ${pages.length}', style: const TextStyle(fontSize: 11, color: _muted)),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Slider(
+                                value: _currentPage.toDouble(),
+                                min: 0,
+                                max: (pages.length - 1).toDouble(),
+                                onChanged: (value) => _pageController.jumpToPage(value.round()),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       );
 }
