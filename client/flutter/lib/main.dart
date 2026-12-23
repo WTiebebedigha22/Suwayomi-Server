@@ -68,6 +68,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
   late final TextEditingController _serverController;
   bool _connected = false;
   bool _checking = false;
+  SuwayomiApi? _api;
+  Future<List<SuwayomiSource>>? _sourcesFuture;
+  Future<List<SuwayomiManga>>? _libraryFuture;
   String? _connectionMessage;
 
   @override
@@ -80,6 +83,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
 
   @override
   void dispose() {
+    _api?.close();
     _serverController.dispose();
     super.dispose();
   }
@@ -105,12 +109,20 @@ class _MangaKanShellState extends State<MangaKanShell> {
       final api = SuwayomiApi(serverUrl: normalized);
       try {
         await api.checkConnection();
-      } finally {
+      } catch (_) {
         api.close();
+        rethrow;
+      }
+      if (!mounted) {
+        api.close();
+        return;
       }
       await widget.preferences.setString('server_url', normalized);
-      if (!mounted) return;
+      _api?.close();
       setState(() {
+        _api = api;
+        _sourcesFuture = api.getSources();
+        _libraryFuture = api.getLibrary();
         _connected = true;
         _connectionMessage = 'GraphQL server reachable. Manga_kan is connected.';
       });
@@ -291,8 +303,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
 
   Widget _buildContent() => switch (_destination) {
     _Destination.discover => _discover(),
-    _Destination.library => _emptyState(Icons.collections_bookmark_outlined, 'Your library starts here', 'Save titles from your connected sources and they will appear here.'),
-    _Destination.sources => _emptyState(Icons.travel_explore_rounded, 'Explore sources', 'Connect your Suwayomi server to manage compatible sources and discover stories.'),
+    _Destination.library => _library(),
+    _Destination.sources => _sources(),
     _Destination.downloads => _emptyState(Icons.download_for_offline_outlined, 'Read anywhere', 'Downloaded chapters will be available here for offline reading.'),
     _Destination.settings => _settings(),
   };
@@ -400,6 +412,186 @@ class _MangaKanShellState extends State<MangaKanShell> {
     ),
   );
 
+  Widget _sources() {
+    if (_sourcesFuture == null) {
+      return _emptyState(
+        Icons.travel_explore_rounded,
+        'Explore sources',
+        'Connect your Suwayomi server to browse installed manga sources.',
+      );
+    }
+    return FutureBuilder<List<SuwayomiSource>>(
+      future: _sourcesFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return _loadError(
+            'Could not load sources',
+            snapshot.error.toString(),
+            () => setState(() => _sourcesFuture = _api?.getSources()),
+          );
+        }
+        final sources = snapshot.data ?? const <SuwayomiSource>[];
+        if (sources.isEmpty) {
+          return _emptyState(
+            Icons.travel_explore_rounded,
+            'No sources installed',
+            'Install compatible sources on your Suwayomi server, then refresh this screen.',
+          );
+        }
+        return RefreshIndicator(
+          onRefresh: () async {
+            final future = _api?.getSources();
+            if (future == null) return;
+            setState(() => _sourcesFuture = future);
+            await future;
+          },
+          child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            itemCount: sources.length + 1,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    '${sources.length} installed sources',
+                    style: const TextStyle(color: _muted, fontSize: 12),
+                  ),
+                );
+              }
+              final source = sources[index - 1];
+              return Container(
+                decoration: BoxDecoration(
+                  color: _surface,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: Colors.white.withValues(alpha: .05)),
+                ),
+                child: ListTile(
+                  leading: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: _violet.withValues(alpha: .15),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.menu_book_rounded, color: _lavender),
+                  ),
+                  title: Text(
+                    source.displayName,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    '${source.language.toUpperCase()} · ${source.supportsLatest ? 'Latest updates available' : 'Search source'}',
+                    style: const TextStyle(color: _muted, fontSize: 11),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: _muted),
+                  onTap: () => _openSourceSearch(source),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _library() {
+    if (_libraryFuture == null) {
+      return _emptyState(
+        Icons.collections_bookmark_outlined,
+        'Your library starts here',
+        'Connect your Suwayomi server to load your saved manga.',
+      );
+    }
+    return FutureBuilder<List<SuwayomiManga>>(
+      future: _libraryFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return _loadError(
+            'Could not load your library',
+            snapshot.error.toString(),
+            () => setState(() => _libraryFuture = _api?.getLibrary()),
+          );
+        }
+        final manga = snapshot.data ?? const <SuwayomiManga>[];
+        if (manga.isEmpty) {
+          return _emptyState(
+            Icons.collections_bookmark_outlined,
+            'Your library is empty',
+            'Add manga from one of your sources and it will appear here.',
+          );
+        }
+        return RefreshIndicator(
+          onRefresh: () async {
+            final future = _api?.getLibrary();
+            if (future == null) return;
+            setState(() => _libraryFuture = future);
+            await future;
+          },
+          child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            itemCount: manga.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final item = manga[index];
+              return Container(
+                decoration: BoxDecoration(
+                  color: _surface,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: Colors.white.withValues(alpha: .05)),
+                ),
+                child: ListTile(
+                  leading: const Icon(Icons.auto_stories_rounded, color: _lavender),
+                  title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    [item.author, item.artist].whereType<String>().where((v) => v.isNotEmpty).join(' · ').isEmpty
+                        ? 'Saved in your library'
+                        : [item.author, item.artist].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
+                    style: const TextStyle(color: _muted, fontSize: 11),
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _loadError(String title, String message, VoidCallback retry) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_rounded, color: _lavender, size: 36),
+              const SizedBox(height: 14),
+              Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Text(message, textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 12)),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(onPressed: retry, icon: const Icon(Icons.refresh), label: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
+
+  Future<void> _openSourceSearch(SuwayomiSource source) async {
+    final api = _api;
+    if (api == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SourceSearchPage(api: api, source: source),
+      ),
+    );
+  }
+
   Widget _settings() => ListView(
     padding: const EdgeInsets.all(22),
     children: [
@@ -473,4 +665,123 @@ class _Feature {
   final IconData icon;
   final String title;
   final String description;
+}
+
+
+class SourceSearchPage extends StatefulWidget {
+  const SourceSearchPage({super.key, required this.api, required this.source});
+
+  final SuwayomiApi api;
+  final SuwayomiSource source;
+
+  @override
+  State<SourceSearchPage> createState() => _SourceSearchPageState();
+}
+
+class _SourceSearchPageState extends State<SourceSearchPage> {
+  final _searchController = TextEditingController();
+  Future<List<SuwayomiManga>>? _results;
+  int _page = 1;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _search({bool nextPage = false}) {
+    if (!nextPage) _page = 1;
+    setState(() {
+      _results = widget.api.searchSource(
+        sourceId: widget.source.id,
+        query: _searchController.text.trim(),
+        page: _page,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(widget.source.displayName)),
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: TextField(
+                controller: _searchController,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _search(),
+                decoration: InputDecoration(
+                  hintText: 'Search ${widget.source.displayName}',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: IconButton(
+                    onPressed: _search,
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _results == null
+                  ? const Center(
+                      child: Text(
+                        'Search this source to discover manga.',
+                        style: TextStyle(color: _muted),
+                      ),
+                    )
+                  : FutureBuilder<List<SuwayomiManga>>(
+                      future: _results,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.waiting) {
+                          return const Center(child: CircularProgressIndicator());
+                        }
+                        if (snapshot.hasError) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Text(
+                                snapshot.error.toString(),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: _muted),
+                              ),
+                            ),
+                          );
+                        }
+                        final items = snapshot.data ?? const <SuwayomiManga>[];
+                        if (items.isEmpty) {
+                          return const Center(
+                            child: Text('No results found.', style: TextStyle(color: _muted)),
+                          );
+                        }
+                        return ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                          itemCount: items.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            final manga = items[index];
+                            return Container(
+                              decoration: BoxDecoration(
+                                color: _surface,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: ListTile(
+                                leading: const Icon(Icons.menu_book_rounded, color: _lavender),
+                                title: Text(manga.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                subtitle: Text(
+                                  [manga.author, manga.artist].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
+                                  style: const TextStyle(color: _muted, fontSize: 11),
+                                ),
+                                trailing: manga.inLibrary
+                                    ? const Icon(Icons.bookmark_added_rounded, color: _lavender)
+                                    : null,
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      );
 }
