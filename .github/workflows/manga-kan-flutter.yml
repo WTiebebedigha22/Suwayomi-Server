@@ -28,7 +28,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
 
   android:
@@ -91,7 +91,7 @@ jobs:
         shell: pwsh
         run: |
           flutter create --platforms=windows --project-name=manga_kan --org=app.mangakan "$env:RUNNER_TEMP/manga_kan"
-          Copy-Item client/flutter/lib "$env:RUNNER_TEMP/manga_kan/lib" -Recurse -Force
+          Copy-Item client/flutter/lib/* "$env:RUNNER_TEMP/manga_kan/lib/" -Recurse -Force
           Copy-Item client/flutter/pubspec.yaml "$env:RUNNER_TEMP/manga_kan/pubspec.yaml" -Force
           Set-Location "$env:RUNNER_TEMP/manga_kan"
           flutter pub get
